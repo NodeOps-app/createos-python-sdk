@@ -2,6 +2,7 @@
 
 import os
 import re
+from urllib.parse import urlsplit
 
 from createos import (
     Client,
@@ -32,17 +33,19 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null LC_ALL=C
 mkdir -p "$(dirname "$2")"
 git -c credential.helper= -c http.followRedirects=false clone --depth=1 -- "$1" "$2"
 unset GIT_ACCESS_TOKEN
-git -C "$2" rev-parse HEAD
 """  # noqa: E501
 
 
 def repository_url(value: str) -> str:
     """Validate a credential-free GitHub HTTPS clone URL."""
     if not re.fullmatch(
-        r"^https://github[.]com/[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$",
+        r"^https://github[.]com/[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$",
         value,
     ):
         raise ValueError("GIT_REPO_URL must be a GitHub HTTPS repository URL")
+    name = value.rsplit("/", 1)[1].removesuffix(".git")
+    if name in ("", ".", ".."):
+        raise ValueError("GIT_REPO_URL must name a GitHub repository")
     return value if value.endswith(".git") else value + ".git"
 
 
@@ -53,6 +56,8 @@ def main() -> None:
     if not token or "\r" in token or "\n" in token:
         raise ValueError("GIT_ACCESS_TOKEN must be a single-line token")
     with Client(api_key=os.environ["CREATEOS_API_KEY"]) as client:
+        if urlsplit(client.base_url).scheme != "https":
+            raise ValueError("This example requires an HTTPS CreateOS API URL")
         sandbox = client.create_sandbox(
             CreateSandboxRequest(
                 shape="s-1vcpu-1gb",
@@ -75,7 +80,7 @@ def main() -> None:
                 ),
                 options,
             )
-            if setup.result.exit_code != 0:
+            if setup.result.exit_code != 0 or setup.result.error_message:
                 raise RuntimeError("Git prerequisite setup failed")
             cloned = sandbox.run_command(
                 RunCommandRequest(
@@ -91,7 +96,7 @@ def main() -> None:
                 ),
                 options,
             )
-            if cloned.result.exit_code != 0:
+            if cloned.result.exit_code != 0 or cloned.result.error_message:
                 raise RuntimeError("Private clone failed")
             print("Private repository cloned into /workspace/repo")
             # Run build or analysis commands here without passing the token.
