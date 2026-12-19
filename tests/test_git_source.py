@@ -1,12 +1,14 @@
 """Create-time Git source behavior and credential isolation."""
 
 import json
+import os
+import subprocess
 
 import httpx
 import pytest
 
 from createos import Client, CreateOSError, CreateSandboxRequest, GitSource
-from createos._git_source import prepare_git_source
+from createos._git_source import _CLONE_SCRIPT, prepare_git_source
 from createos.models import RetryOptions
 
 PASSWORD = "offline-source-test-value"
@@ -156,3 +158,33 @@ def test_public_and_generic_https_sources():
     assert prepared.password == ""
     assert prepared.depth == 1
     assert prepared.url == "https://git.example.test/group/repo.git"
+
+
+@pytest.mark.parametrize(
+    ("prompt", "expected", "status"),
+    [
+        ("Username for 'https://Username.example.test':", "UsernameBot\n", 0),
+        (
+            "Password for 'https://UsernameBot@Username.example.test':",
+            PASSWORD + "\n",
+            0,
+        ),
+        ("Unexpected Username prompt", "", 1),
+    ],
+)
+def test_askpass_matches_prompt_prefix(prompt, expected, status):
+    helper = _CLONE_SCRIPT.split("<<'ASKPASS'\n", 1)[1].split("\nASKPASS", 1)[0]
+    result = subprocess.run(
+        ["sh", "-c", helper, "askpass-test", prompt],
+        env={
+            **os.environ,
+            "CREATEOS_GIT_USERNAME": "UsernameBot",
+            "CREATEOS_GIT_PASSWORD": PASSWORD,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == status
+    assert result.stdout == expected
+    assert result.stderr == ""

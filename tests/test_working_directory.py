@@ -1,6 +1,7 @@
 """Handle directory defaults and SDK-only command overrides."""
 
 import json
+import subprocess
 
 import httpx
 import pytest
@@ -84,3 +85,67 @@ def test_directory_defaults_and_overrides():
         for cwd in ["", "relative", "/bad\0path"]:
             with pytest.raises(ValueError, match="absolute path"):
                 box.run_command(request, ExecOptions(cwd=cwd))
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_directory_wrapper_resolves_symlink_parent_physically(
+    tmp_path, streaming
+):
+    lexical = tmp_path / "lexical"
+    lexical.mkdir()
+    physical = tmp_path / "physical"
+    target = physical / "child"
+    target.mkdir(parents=True)
+    link = lexical / "link"
+    link.symlink_to(target, target_is_directory=True)
+    executed = []
+
+    def handler(request):
+        body = json.loads(request.content or b"{}")
+        result = subprocess.run(
+            [body["cmd"], *body["args"]],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        executed.append(result)
+        if streaming:
+            return httpx.Response(
+                200,
+                text='{"exit_code":0}\n',
+                headers={"content-type": "application/x-ndjson"},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "status": "success",
+                "data": {
+                    "result": {
+                        "exit_code": result.returncode,
+                        "stdout": result.stdout,
+                    }
+                },
+            },
+        )
+
+    from createos.instance import SandboxInstance
+    from createos.models import Sandbox, SandboxStatus
+
+    with Client(
+        api_key="offline",
+        base_url="https://api.example.test",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    ) as client:
+        box = SandboxInstance(
+            client._transport,
+            Sandbox(id="sb-directory", status=SandboxStatus.RUNNING),
+        )
+        request = RunCommandRequest(command="pwd", arguments=["-P"])
+        options = ExecOptions(cwd=str(link) + "/..")
+        if streaming:
+            with box.stream_command(request, options) as stream:
+                list(stream)
+        else:
+            box.run_command(request, options)
+    assert executed[0].returncode == 0
+    assert executed[0].stdout.strip() == str(physical.resolve())

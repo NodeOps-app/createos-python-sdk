@@ -257,7 +257,7 @@ class SandboxInstance:
             raise ValueError("invalid command executable")
         request.arguments = [
             "-c",
-            'cd -- "$1" && shift && exec "$@"',
+            'cd -P -- "$1" && shift && exec "$@"',
             "createos-cwd",
             cwd,
             request.command,
