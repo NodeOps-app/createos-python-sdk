@@ -185,6 +185,7 @@ class Client:
                     f"{failure}. "
                     "Check Git, CA certificates, and repository access."
                 ) from None
+            return SandboxInstance(self._transport, sandbox, "/workspace/repo")
         return instance
 
     def get_sandbox(self, sandbox_id: str) -> SandboxInstance:

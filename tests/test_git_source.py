@@ -46,6 +46,7 @@ def test_source_create_and_serialization():
     ) as client:
         box = client.create_sandbox(CreateSandboxRequest(source=source))
         assert box.id == "sb-source"
+        assert box.workdir == "/workspace/repo"
     assert len(calls) == 2
     assert PASSWORD not in repr(source)
     assert "source" not in CreateSandboxRequest(source=source).to_dict()

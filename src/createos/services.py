@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -427,6 +428,8 @@ class ProcessesService:
 
     def create(self, request: ManagedProcessCreateRequest) -> ManagedProcess:
         """Start a managed process or PTY."""
+        if not request.working_directory and self._instance.workdir is not None:
+            request = replace(request, working_directory=self._instance.workdir)
         return _one(
             ManagedProcess,
             self._instance._transport.request(

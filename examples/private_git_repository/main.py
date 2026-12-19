@@ -2,7 +2,13 @@
 
 import os
 
-from createos import Client, CreateSandboxRequest, GitSource, RunCommandRequest
+from createos import (
+    Client,
+    CreateSandboxRequest,
+    ExecOptions,
+    GitSource,
+    RunCommandRequest,
+)
 
 
 def main() -> None:
@@ -23,10 +29,19 @@ def main() -> None:
         )
         print(f"created: {sandbox.id}")
         try:
+            location = sandbox.run_command(
+                RunCommandRequest(command="pwd"), ExecOptions(cwd="/tmp")
+            )
+            if (
+                location.result.exit_code
+                or location.result.error_message
+                or location.result.standard_output.strip() != "/tmp"
+            ):
+                raise RuntimeError("Working directory override failed")
             result = sandbox.run_command(
                 RunCommandRequest(
                     command="git",
-                    arguments=["-C", "/workspace/repo", "status", "--short"],
+                    arguments=["status", "--short"],
                 )
             )
             if result.result.exit_code or result.result.error_message:

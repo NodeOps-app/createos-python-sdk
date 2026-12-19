@@ -492,6 +492,8 @@ class ListSandboxesOptions(RequestOptions):
 class ExecOptions(RequestOptions):
     standard_input: str | None = None
     environment_variables: dict[str, str] | None = None
+    # SDK-only absolute directory override, not an /exec wire field.
+    cwd: str | None = None
 
 
 @dataclass(slots=True)
