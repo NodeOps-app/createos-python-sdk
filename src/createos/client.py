@@ -8,8 +8,10 @@ from urllib.parse import quote
 
 import httpx
 
+from ._git_source import initialize_git_source, prepare_git_source
 from ._transport import Transport
 from ._version import __version__
+from .errors import CreateOSError
 from .instance import SandboxInstance
 from .models import (
     CreateSandboxRequest,
@@ -131,6 +133,14 @@ class Client:
         options: RequestOptions | None = None,
     ) -> SandboxInstance:
         """Create a running sandbox and return its connected handle."""
+        if request.source is not None and request.snapshot_id:
+            raise ValueError("Git source cannot be combined with snapshot_id")
+        source = (
+            prepare_git_source(request.source, self.base_url)
+            if request.source is not None
+            else None
+        )
+
         data = self._transport.request(
             "POST", "/v1/sandboxes", body=request, options=options
         )
@@ -154,7 +164,28 @@ class Client:
             rootfs=created.rootfs,
             egress_rules=created.egress_rules,
         )
-        return SandboxInstance(self._transport, sandbox)
+        instance = SandboxInstance(self._transport, sandbox)
+        if source is not None:
+            failure = None
+            try:
+                initialize_git_source(instance, source, options)
+            except BaseException as error:
+                status = "sandbox destruction requested"
+                try:
+                    instance.destroy()
+                except Exception:
+                    status = "cleanup failed, destroy it manually"
+                if not isinstance(error, Exception):
+                    raise
+                failure = status
+            if failure is not None:
+                raise CreateOSError(
+                    "Git source initialization failed for sandbox "
+                    f"{instance.id}; "
+                    f"{failure}. "
+                    "Check Git, CA certificates, and repository access."
+                ) from None
+        return instance
 
     def get_sandbox(self, sandbox_id: str) -> SandboxInstance:
         """Return a connected handle for a sandbox ID."""

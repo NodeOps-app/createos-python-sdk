@@ -59,6 +59,7 @@ from .models import (
     ExecStreamEventType,
     ForkSandboxRequest,
     GetTemplateOptions,
+    GitSource,
     Health,
     HostPublic,
     HostStatus,
