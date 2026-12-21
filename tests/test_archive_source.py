@@ -195,7 +195,9 @@ def test_effective_archive_script_extracts_and_rejects_bad_entries(
         scope["extract_archive"](download, tmp_path, destination, 0)
 
 
-@pytest.mark.parametrize("revision", ["feature/nested", "v1", "commit"])
+@pytest.mark.parametrize(
+    "revision", ["feature/nested", "v1", "commit", "tag", "+plus"]
+)
 def test_effective_git_script_checks_out_revision_detached(tmp_path, revision):
     import subprocess
 
@@ -226,6 +228,8 @@ def test_effective_git_script_checks_out_revision_detached(tmp_path, revision):
         "fixture",
     )
     git("-C", str(remote), "branch", "feature/nested")
+    git("-C", str(remote), "branch", "tag")
+    git("-C", str(remote), "branch", "+plus")
     git("-C", str(remote), "tag", "v1")
     sha = git("-C", str(remote), "rev-parse", "HEAD")
     workspace = tmp_path / "workspace"
