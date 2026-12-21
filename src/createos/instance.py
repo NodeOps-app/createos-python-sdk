@@ -46,7 +46,10 @@ from .services import (
 class SandboxInstance:
     """A stateful handle to one sandbox and its nested services."""
 
-    def __init__(self, transport, data: Sandbox) -> None:
+    def __init__(
+        self, transport, data: Sandbox, workdir: str | None = None
+    ) -> None:
+        self._workdir = workdir
         self._transport = transport
         self._data = data
         self._lock = threading.RLock()
@@ -54,6 +57,11 @@ class SandboxInstance:
         self.processes = ProcessesService(self)
         self.computer = ComputerService(self)
         self.checkpoints = CheckpointsService(self)
+
+    @property
+    def workdir(self) -> str | None:
+        """Return the handle directory, or None for server defaults."""
+        return self._workdir
 
     @property
     def id(self) -> str:
@@ -97,7 +105,7 @@ class SandboxInstance:
         if not token:
             raise ValueError("sandbox access token must not be empty")
         return SandboxInstance(
-            self._transport.with_api_key(token), self._snapshot()
+            self._transport.with_api_key(token), self._snapshot(), self.workdir
         )
 
     def create_access_token(self) -> SandboxAccessTokenCreateResponse:
@@ -165,7 +173,9 @@ class SandboxInstance:
         data = self._transport.request(
             "POST", self._path("/fork"), body=request or ForkSandboxRequest()
         )
-        return SandboxInstance(self._transport, _one(Sandbox, data))
+        return SandboxInstance(
+            self._transport, _one(Sandbox, data), self.workdir
+        )
 
     def destroy(self) -> None:
         """Start destruction of the sandbox."""
@@ -233,12 +243,36 @@ class SandboxInstance:
         )
         return int(data["count"])
 
+    def _command_in_directory(
+        self, request: RunCommandRequest, cwd: str | None
+    ) -> RunCommandRequest:
+        cwd = self.workdir if cwd is None else cwd
+        if cwd is None:
+            return request
+        if not isinstance(cwd, str) or not cwd.startswith("/") or "\0" in cwd:
+            raise ValueError(
+                "cwd must be an absolute path without NUL characters"
+            )
+        if not request.command or request.command.startswith("-"):
+            raise ValueError("invalid command executable")
+        request.arguments = [
+            "-c",
+            'cd -P -- "$1" && shift && exec "$@"',
+            "createos-cwd",
+            cwd,
+            request.command,
+            *request.arguments,
+        ]
+        request.command = "sh"
+        return request
+
     def run_command(
         self, request: RunCommandRequest, options: ExecOptions | None = None
     ) -> RunCommandResponse:
         """Run a command and return its buffered output."""
         request = copy.deepcopy(request)
         options = options or ExecOptions()
+        request = self._command_in_directory(request, options.cwd)
         if options.standard_input is not None:
             request.standard_input = options.standard_input
         if options.environment_variables is not None:
@@ -276,6 +310,7 @@ class SandboxInstance:
         """Run a command and return a context-managed event stream."""
         request = copy.deepcopy(request)
         options = options or ExecOptions()
+        request = self._command_in_directory(request, options.cwd)
         request.stream = True
         if options.standard_input is not None:
             request.standard_input = options.standard_input

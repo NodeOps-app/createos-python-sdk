@@ -166,6 +166,8 @@ class Model:
         hints = get_type_hints(cls)
         values = {}
         for item in fields(cls):
+            if item.metadata.get("sdk_only"):
+                continue
             key = item.metadata.get("json", item.name)
             if key in data:
                 values[item.name] = _convert(
@@ -177,6 +179,8 @@ class Model:
         """Convert this model into its JSON-compatible wire form."""
         result = {}
         for item in fields(self):
+            if item.metadata.get("sdk_only"):
+                continue
             value = getattr(self, item.name)
             if value is None:
                 continue
@@ -246,6 +250,30 @@ class DiskAttachment(Model):
 
 
 @dataclass(slots=True)
+class GitSource:
+    """SDK-only HTTPS Git clone settings; checkout path is /workspace/repo."""
+
+    url: str
+    type: str = "git"
+    username: str | None = None
+    password: str | None = field(default=None, repr=False)
+    depth: int = 1
+    revision: str | None = None
+
+
+@dataclass(slots=True)
+class ArchiveSource:
+    """SDK-only HTTPS TAR or ZIP source, extracted to /workspace/repo."""
+
+    url: str = field(repr=False)
+    type: str = "archive"
+    strip_components: int = 0
+
+
+SandboxSource = GitSource | ArchiveSource
+
+
+@dataclass(slots=True)
 class CreateSandboxRequest(Model):
     snapshot_id: str = _json("snapshot_id", omit_default=True, default="")
     shape: str = _json("shape", omit_default=True, default="")
@@ -286,6 +314,10 @@ class CreateSandboxRequest(Model):
     region: str = _json("region", omit_default=True, default="")
     auto_pause_after_seconds: int = _json(
         "auto_pause_after_seconds", omit_default=True, default=0
+    )
+
+    source: SandboxSource | None = field(
+        default=None, repr=False, metadata={"sdk_only": True}
     )
 
 
@@ -473,6 +505,8 @@ class ListSandboxesOptions(RequestOptions):
 class ExecOptions(RequestOptions):
     standard_input: str | None = None
     environment_variables: dict[str, str] | None = None
+    # SDK-only absolute directory override, not an /exec wire field.
+    cwd: str | None = None
 
 
 @dataclass(slots=True)

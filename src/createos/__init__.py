@@ -12,6 +12,7 @@ from .errors import (
 )
 from .instance import Instance, SandboxInstance
 from .models import (
+    ArchiveSource,
     AttachDiskOptions,
     BandwidthView,
     Checkpoint,
@@ -59,6 +60,7 @@ from .models import (
     ExecStreamEventType,
     ForkSandboxRequest,
     GetTemplateOptions,
+    GitSource,
     Health,
     HostPublic,
     HostStatus,
@@ -96,6 +98,7 @@ from .models import (
     SandboxAccessTokenCreateResponse,
     SandboxAccessTokenMetadata,
     SandboxDisk,
+    SandboxSource,
     SandboxStatus,
     Shape,
     Snapshot,

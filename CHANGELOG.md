@@ -19,6 +19,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Add HTTPS TAR/ZIP archive sources with stdin-only URLs, bounded extraction,
+  and initialization cleanup.
+- Add Git branch, tag, and full-commit revisions with detached checkouts.
+- Default source-created handles to `/workspace/repo` for buffered commands,
+  streams, and managed processes; add SDK-side per-command directory overrides.
+- Add create-time Git sources with credential-safe cloning and cleanup on initialization
+  failure. Prepare the `0.2.0` minor release.
 - Optional sandbox expiry through `CreateSandboxRequest.timeout_minutes`, with
   `expires_at` response fields and an optional final-minute SIGTERM warning.
 - Reusable disk and full snapshot create, get, list, and delete operations,
@@ -35,7 +42,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Set the next package version to `0.1.4` on the patch release line.
+- Set the next package version to `0.2.0` on the minor release line.
 
 ### Added
 
