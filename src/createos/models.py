@@ -258,6 +258,19 @@ class GitSource:
     username: str | None = None
     password: str | None = field(default=None, repr=False)
     depth: int = 1
+    revision: str | None = None
+
+
+@dataclass(slots=True)
+class ArchiveSource:
+    """SDK-only HTTPS TAR or ZIP source, extracted to /workspace/repo."""
+
+    url: str = field(repr=False)
+    type: str = "archive"
+    strip_components: int = 0
+
+
+SandboxSource = GitSource | ArchiveSource
 
 
 @dataclass(slots=True)
@@ -303,7 +316,7 @@ class CreateSandboxRequest(Model):
         "auto_pause_after_seconds", omit_default=True, default=0
     )
 
-    source: GitSource | None = field(
+    source: SandboxSource | None = field(
         default=None, repr=False, metadata={"sdk_only": True}
     )
 

@@ -20,6 +20,7 @@ class PreparedGitSource:
     username: str
     password: str = field(repr=False)
     depth: int
+    revision: str | None
 
 
 def prepare_git_source(source: GitSource, base_url: str) -> PreparedGitSource:
@@ -83,8 +84,14 @@ def prepare_git_source(source: GitSource, base_url: str) -> PreparedGitSource:
         or not 1 <= source.depth <= 2147483647
     ):
         raise ValueError("Git depth must be a positive 32-bit integer")
+    if source.revision is not None:
+        validate_revision(source.revision)
     return PreparedGitSource(
-        urlunsplit(parsed._replace(path=path)), username, password, source.depth
+        urlunsplit(parsed._replace(path=path)),
+        username,
+        password,
+        source.depth,
+        source.revision,
     )
 
 
@@ -119,7 +126,15 @@ unset GIT_TRACE GIT_TRACE_PACKET GIT_TRACE_CURL GIT_CURL_VERBOSE
 export GIT_ASKPASS="$helper_dir/askpass" GIT_TERMINAL_PROMPT=0 LC_ALL=C
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 mkdir -p /workspace
-git -c credential.helper= -c http.followRedirects=false clone --depth="$2" -- "$1" /workspace/repo
+if [ -z "${3-}" ]; then
+  git -c credential.helper= -c http.followRedirects=false clone --depth="$2" -- "$1" /workspace/repo
+else
+  mkdir /workspace/repo
+  git -C /workspace/repo init --quiet
+  git -C /workspace/repo remote add origin "$1"
+  git -C /workspace/repo -c credential.helper= -c http.followRedirects=false fetch --depth="$2" --no-tags origin "$3"
+  git -C /workspace/repo checkout --quiet --detach FETCH_HEAD
+fi
 unset CREATEOS_GIT_USERNAME CREATEOS_GIT_PASSWORD
 """  # noqa: E501
 
@@ -139,6 +154,7 @@ def initialize_git_source(
                 "createos-git-source",
                 source.url,
                 str(source.depth),
+                *([source.revision] if source.revision is not None else []),
             ],
             standard_input=source.username + "\n" + source.password + "\n",
         ),
@@ -150,3 +166,22 @@ def initialize_git_source(
     )
     if response.result.exit_code != 0 or response.result.error_message:
         raise RuntimeError("Git clone failed")
+
+
+def validate_revision(value: str) -> None:
+    """Reject revision syntax that Git interprets as expressions or options."""
+    if (
+        not isinstance(value, str)
+        or not value
+        or value == "@"
+        or value.startswith(("-", "/"))
+        or value.endswith(("/", "."))
+        or ".." in value
+        or "@{" in value
+        or any(ord(c) <= 32 or ord(c) == 127 or c in "~^:?*[\\" for c in value)
+        or any(
+            not part or part.startswith(".") or part.endswith(".lock")
+            for part in value.split("/")
+        )
+    ):
+        raise ValueError("Invalid Git revision")

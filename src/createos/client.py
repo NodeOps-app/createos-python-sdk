@@ -8,14 +8,25 @@ from urllib.parse import quote
 
 import httpx
 
-from ._git_source import initialize_git_source, prepare_git_source
+from ._archive_source import (
+    PreparedArchiveSource,
+    initialize_archive_source,
+    prepare_archive_source,
+)
+from ._git_source import (
+    PreparedGitSource,
+    initialize_git_source,
+    prepare_git_source,
+)
 from ._transport import Transport
 from ._version import __version__
 from .errors import CreateOSError
 from .instance import SandboxInstance
 from .models import (
+    ArchiveSource,
     CreateSandboxRequest,
     CreateSandboxResponse,
+    GitSource,
     Health,
     HostPublic,
     ListSandboxesOptions,
@@ -135,11 +146,13 @@ class Client:
         """Create a running sandbox and return its connected handle."""
         if request.source is not None and request.snapshot_id:
             raise ValueError("Git source cannot be combined with snapshot_id")
-        source = (
-            prepare_git_source(request.source, self.base_url)
-            if request.source is not None
-            else None
-        )
+        source: PreparedGitSource | PreparedArchiveSource | None = None
+        if isinstance(request.source, ArchiveSource):
+            source = prepare_archive_source(request.source, self.base_url)
+        elif isinstance(request.source, GitSource):
+            source = prepare_git_source(request.source, self.base_url)
+        elif request.source is not None:
+            raise ValueError("source must be a GitSource or ArchiveSource")
 
         data = self._transport.request(
             "POST", "/v1/sandboxes", body=request, options=options
@@ -168,7 +181,10 @@ class Client:
         if source is not None:
             failure = None
             try:
-                initialize_git_source(instance, source, options)
+                if isinstance(source, PreparedArchiveSource):
+                    initialize_archive_source(instance, source, options)
+                else:
+                    initialize_git_source(instance, source, options)
             except BaseException as error:
                 status = "sandbox destruction requested"
                 try:
@@ -180,10 +196,18 @@ class Client:
                 failure = status
             if failure is not None:
                 raise CreateOSError(
-                    "Git source initialization failed for sandbox "
-                    f"{instance.id}; "
+                    (
+                        "Archive source initialization failed for sandbox "
+                        if isinstance(source, PreparedArchiveSource)
+                        else "Git source initialization failed for sandbox "
+                    )
+                    + f"{instance.id}; "
                     f"{failure}. "
-                    "Check Git, CA certificates, and repository access."
+                    + (
+                        "Check Python 3, CA certificates, and archive access."
+                        if isinstance(source, PreparedArchiveSource)
+                        else "Check Git, CA certificates and repository access."
+                    )
                 ) from None
             return SandboxInstance(self._transport, sandbox, "/workspace/repo")
         return instance

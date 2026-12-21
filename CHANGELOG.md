@@ -4,6 +4,12 @@ All notable changes to `createos-sandbox` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.3.0 (unreleased)
+
+- Add HTTPS TAR/ZIP archive sources with stdin-only URLs, bounded extraction,
+  and initialization cleanup.
+- Add Git branch, tag, and full-commit revisions with detached checkouts.
+
 ## Deprecation policy
 
 - Anything re-exported from `src/createos/__init__.py` is part of the public

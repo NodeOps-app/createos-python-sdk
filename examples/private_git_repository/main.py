@@ -24,6 +24,7 @@ def main() -> None:
                     username="x-access-token",
                     password=os.environ["GIT_ACCESS_TOKEN"],
                     depth=1,
+                    revision=os.getenv("GIT_REVISION"),
                 ),
             )
         )
